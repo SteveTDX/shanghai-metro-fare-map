@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>上海地铁票价边界示意图</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e6e9ef; --muted:#8b93a3;
+    --mapbg:#f5f7fa; --accent:#4c8dff;
+    --lv4:#12a150; --lv5:#f08c00; --lv6:#e03131;
+    --side-w:clamp(288px, 26vw, 372px);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    display:flex;background:var(--bg);color:var(--text);
+    font:13px/1.55 "Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
+    overflow:hidden;
+    height:100vh;height:100dvh;
+  }
+
+  /* ---------- 侧栏 ---------- */
+  aside{
+    width:var(--side-w);flex:0 0 var(--side-w);height:100%;
+    overflow-y:auto;overscroll-behavior:contain;
+    background:var(--panel);border-right:1px solid var(--line);
+    padding:16px 16px calc(28px + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling:touch;
+  }
+  aside h1{font-size:16px;margin:0 0 4px;letter-spacing:.5px}
+  aside .sub{color:var(--muted);font-size:12px;margin-bottom:14px}
+  .card{background:#1d212a;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+  .card h2{font-size:12px;margin:0 0 8px;color:var(--muted);font-weight:600;letter-spacing:.5px}
+  label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  select,input[type=search]{
+    width:100%;padding:7px 9px;border-radius:7px;border:1px solid #333a48;
+    background:#12151b;color:var(--text);font:inherit;outline:none;
+  }
+  select:focus,input:focus{border-color:var(--accent)}
+  .lv{display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;user-select:none}
+  .lv input{width:15px;height:15px;accent-color:var(--accent);margin:0}
+  .chip{width:26px;height:14px;border-radius:4px;border:2px solid;flex:0 0 auto}
+  .lv b{font-weight:600}
+  .lv span.cnt{color:var(--muted);font-size:12px;margin-left:auto}
+  .res{font-size:12px;line-height:1.7}
+  .res .ln{color:var(--muted)}
+  .res .row{padding:3px 0;border-bottom:1px dashed #2a303c}
+  .res .row:last-child{border-bottom:0}
+  .tag{display:inline-block;padding:0 5px;border-radius:4px;font-size:11px;margin-right:4px}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  button{
+    padding:6px 10px;border-radius:7px;border:1px solid #333a48;background:#12151b;
+    color:var(--text);font:inherit;cursor:pointer;white-space:nowrap;
+  }
+  button:hover{border-color:var(--accent)}
+  button.on{background:#1f2c45;border-color:var(--accent)}
+  .note{color:var(--muted);font-size:11.5px;line-height:1.7}
+  .note b{color:#c9d1e0;font-weight:600}
+
+  /* ---------- 地图区 ---------- */
+  main{flex:1 1 0;min-width:0;position:relative;background:var(--mapbg);overflow:hidden}
+  svg#map{width:100%;height:100%;display:block;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+  svg#map.drag{cursor:grabbing}
+  .tip{
+    position:absolute;pointer-events:none;background:rgba(16,18,24,.94);color:#fff;
+    border:1px solid #3a4150;border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.6;
+    opacity:0;transition:opacity .12s;white-space:nowrap;z-index:5;max-width:88%;
+  }
+  .tip .n{font-weight:700;font-size:13px}
+  .tip .m{color:#9aa3b5}
+  .hud{
+    position:absolute;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));
+    max-width:calc(100% - 24px);
+    background:rgba(16,18,24,.88);color:#dfe4ee;border:1px solid #3a4150;
+    border-radius:8px;padding:6px 10px;font-size:12px;pointer-events:none;
+  }
+  .legend{
+    position:absolute;right:12px;top:12px;background:rgba(255,255,255,.93);color:#222;
+    border:1px solid #d7dce4;border-radius:10px;padding:8px 12px;font-size:12px;
+    box-shadow:0 2px 10px rgba(0,0,0,.08);max-width:calc(100% - 24px);
+  }
+  .legend .lg-h{display:none;font-weight:600;cursor:pointer;user-select:none}
+  .legend .row{display:flex;align-items:center;gap:8px;margin:3px 0;white-space:nowrap}
+  .legend i{width:22px;height:12px;border-radius:3px;border:2px solid;display:inline-block;flex:0 0 auto}
+  .panel-toggle{
+    display:none;position:absolute;left:12px;top:12px;z-index:6;
+    background:rgba(16,18,24,.9);color:#e6e9ef;border:1px solid #3a4150;
+    border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;
+  }
+  #official{position:absolute;inset:0;background:#fff;overflow:auto;display:none;z-index:4;
+    -webkit-overflow-scrolling:touch}
+  #official img{display:block;width:100%;height:auto;cursor:zoom-in}
+  #official img.nat{width:auto;max-width:none;cursor:zoom-out}
+
+  /* ---------- 中等宽度：压缩侧栏 ---------- */
+  @media (max-width:1180px){
+    body{font-size:12.5px}
+    aside{padding:12px 12px calc(20px + env(safe-area-inset-bottom))}
+    .card{padding:10px;margin-bottom:10px}
+  }
+
+  /* ---------- 窄屏 / 竖屏：上下堆叠 ---------- */
+  @media (max-width:860px){
+    body{flex-direction:column}
+    main{order:1;flex:1 1 auto;min-height:40vh}
+    aside{
+      order:2;width:100%;flex:0 0 auto;height:auto;max-height:44vh;max-height:44dvh;
+      border-right:0;border-top:1px solid var(--line);
+      padding:10px 12px calc(14px + env(safe-area-inset-bottom));
+    }
+    body.panel-hidden aside{display:none}
+    .panel-toggle{display:block}
+    aside h1{font-size:15px}
+    aside .sub{margin-bottom:10px}
+    .legend{top:auto;bottom:calc(46px + env(safe-area-inset-bottom));right:10px;padding:6px 10px}
+    .legend .lg-h{display:block}
+    .legend.closed .lg-b{display:none}
+    .legend.closed{opacity:.85}
+    .hud{left:10px;right:10px;max-width:none;bottom:calc(10px + env(safe-area-inset-bottom));
+      font-size:11px;padding:5px 8px}
+    .tip{font-size:11.5px}
+    button{padding:8px 11px}
+    .btns{gap:6px}
+  }
+  @media (max-width:520px){
+    .legend .row{font-size:11px}
+    .hud{font-size:10.5px;line-height:1.45}
+  }
+  /* 横屏手机：侧栏回到左侧但更窄 */
+  @media (max-width:860px) and (orientation:landscape) and (max-height:520px){
+    body{flex-direction:row}
+    main{order:1;flex:1 1 0;min-height:0}
+    aside{order:2;width:260px;flex:0 0 260px;max-height:none;height:100%;
+      border-top:0;border-left:1px solid var(--line);border-right:0}
+  }
+</style>
+</head>
+<body>
+<aside id="panel">
+  <h1>上海地铁票价边界示意图</h1>
+  <div class="sub">选一条线的一个站，看 4 / 5 / 6 元能坐多远</div>
+
+  <div class="card">
+    <h2>起始站</h2>
+    <label for="lineSel">线路</label>
+    <select id="lineSel"></select>
+    <label for="stSel">站点</label>
+    <select id="stSel"></select>
+    <label for="search">或直接搜站名</label>
+    <input id="search" type="search" placeholder="输入站名，如 杨高中路" list="sugg">
+    <datalist id="sugg"></datalist>
+  </div>
+
+  <div class="card">
+    <h2>票价档位</h2>
+    <div id="levels"></div>
+    <div class="btns" style="margin-top:8px">
+      <button id="btnLabel" class="on">换乘站名</button>
+      <button id="btnFocus">聚焦边界框</button>
+      <button id="btnFit">全网视图</button>
+      <button id="btnOfficial">官方路网图</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>边界站清单</h2>
+    <div id="result" class="res"></div>
+  </div>
+
+  <div class="card">
+    <h2>口径说明</h2>
+    <div class="note">
+      <b>边界站</b>：每条线路（含支线）上，票价仍等于该档位、且再往外一站就跳到下一档（或已是线路端点）的站。<br>
+      <b>闭合框</b>：把该档位所有边界站按绕起始站的极角排序后依次连线，保证<b>不自交</b>；若低档框有顶点落在本档框外，会把这些站并入本档框顶点，保证 4 ⊂ 5 ⊂ 6 严格嵌套。<br>
+      <b>票价</b>：上海地铁官网路径票价接口，2026-12-01 起新票价；换乘站按城轨编码计价。<br>
+      <b>底图</b>：按高德地铁站点经纬度自绘的地理示意图（矢量，随窗口自适应缩放）。<br>
+      <b>操作</b>：滚轮 / 双指缩放，按住拖动平移，点击站点切换起点。
+    </div>
+  </div>
+</aside>
+
+<main id="stage">
+  <svg id="map" viewBox="0 0 1680 1060" preserveAspectRatio="xMidYMid meet">
+    <g id="vp">
+      <g id="gLines"></g>
+      <g id="gPoly"></g>
+      <g id="gStations"></g>
+      <g id="gLabels"></g>
+      <g id="gMarks"></g>
+    </g>
+  </svg>
+  <button class="panel-toggle" id="btnPanel">收起面板</button>
+  <div class="legend" id="legend"></div>
+  <div class="hud" id="hud"></div>
+  <div class="tip" id="tip"></div>
+  <div id="official"><img id="offImg" src="上海地铁官方全路网图.jpg" alt="上海地铁官方全路网图"></div>
+</main>
+
+<script>
+const DATA = /*__DATA__*/null;
+</script>
+<script>
+(function(){
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const VBW = 1680, VBH = 1060;
+const S = DATA.stations, N = S.length;
+const X = S.map(s=>s.x), Y = S.map(s=>s.y);
+const NAME = S.map(s=>s.n);
+const IDX = {}; NAME.forEach((n,i)=>IDX[n]=i);
+const LINES = DATA.lines, LINE_BY_ID = {}; LINES.forEach(l=>LINE_BY_ID[l.id]=l);
+const ALPHA = "0123456789abcdefghijklmnopqrstuvwxyz";
+const F = DATA.fare.map(r=>{const a=new Int8Array(N);for(let j=0;j<N;j++){const c=r[j];a[j]=c==="."?0:ALPHA.indexOf(c);}return a;});
+const EST = new Set(DATA.estimated.map(p=>p[0]+"_"+p[1]));
+
+const LV = [
+  {lv:4, color:"#12a150", name:"4 元"},
+  {lv:5, color:"#f08c00", name:"5 元"},
+  {lv:6, color:"#e03131", name:"6 元"}
+];
+const LEVELS = [4,5,6];
+let enabled = {4:true,5:true,6:true};
+let origin = -1;
+let lastFrames = [];
+
+// ---------- 线路路径 ----------
+const PATHS = [];
+LINES.forEach(l=>{ l.paths.forEach(p=>PATHS.push({line:l.id, seq:p, loop:l.loop})); });
+const OFF = { "4":[1.8,1.8] };   // 3、4 号线共线段，4 号线整体微移
+
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+// ---------- 票价 ----------
+function fareOf(i,j){ return F[i][j]; }
+
+// ---------- 边界站 ----------
+function boundaryStations(fares, level){
+  const out = [], seen = new Set();
+  const push = (line, idx) => { const k = line + "|" + idx; if (!seen.has(k)){ seen.add(k); out.push({line, idx}); } };
+  for (const p of PATHS){
+    const seq = p.seq, n = seq.length;
+    const f = new Array(n);
+    for (let i=0;i<n;i++) f[i] = fares[seq[i]];
+    let order;
+    if (p.loop){
+      let hi = -1;
+      for (let i=0;i<n;i++) if (f[i] > level){ hi = i; break; }
+      if (hi < 0) continue;
+      order = []; for (let i=0;i<n;i++) order.push((hi+i)%n);
+    } else {
+      order = []; for (let i=0;i<n;i++) order.push(i);
+    }
+    let i = 0;
+    while (i < n){
+      const v = f[order[i]];
+      if (v === undefined || v === null || v > level){ i++; continue; }
+      let j = i;
+      while (j+1 < n){ const w = f[order[j+1]]; if (w===undefined||w===null||w>level) break; j++; }
+      let lo = -1, hi2 = -1;
+      for (let x=i;x<=j;x++) if (f[order[x]] === level){ if (lo<0) lo = x; hi2 = x; }
+      if (lo >= 0){
+        if (lo === i) push(p.line, seq[order[lo]]);
+        if (hi2 === j && !(hi2 === lo && lo === i)) push(p.line, seq[order[hi2]]);
+      }
+      i = j + 1;
+    }
+  }
+  return out;
+}
+
+// ---------- 几何 ----------
+function angSort(idxList, o){
+  const arr = [];
+  for (const i of idxList){
+    if (i === o) continue;
+    const a = Math.atan2(Y[i]-Y[o], X[i]-X[o]);
+    arr.push({a, r:Math.hypot(Y[i]-Y[o], X[i]-X[o]), i});
+  }
+  if (arr.length < 2) return arr.map(t=>t.i);
+  arr.sort((p,q)=> p.a===q.a ? p.r-q.r : p.a-q.a);
+  let maxGap = -1, at = -1;
+  for (let i=0;i<arr.length;i++){
+    const a1 = arr[i].a, a2 = arr[(i+1)%arr.length].a;
+    let g = a2 - a1; if (g < 0) g += 2*Math.PI;
+    if (g > maxGap){ maxGap = g; at = i; }
+  }
+  const poly = arr.map(t=>t.i);
+  if (maxGap > Math.PI) poly.splice(at+1, 0, o);
+  return poly;
+}
+function onEdge(pt, poly){
+  const [x,y] = pt; const n = poly.length;
+  for (let i=0;i<n;i++){
+    const [x1,y1] = [X[poly[i]],Y[poly[i]]], [x2,y2] = [X[poly[(i+1)%n]],Y[poly[(i+1)%n]]];
+    const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1e-9;
+    let t=((x-x1)*dx+(y-y1)*dy)/(L*L); t=Math.max(0,Math.min(1,t));
+    if (Math.hypot(x-(x1+t*dx), y-(y1+t*dy)) <= 0.8) return true;
+  }
+  return false;
+}
+function pip(pt, poly){
+  const [x,y]=pt; let inside=false; const n=poly.length;
+  for (let i=0;i<n;i++){
+    const x1=X[poly[i]],y1=Y[poly[i]],x2=X[poly[(i+1)%n]],y2=Y[poly[(i+1)%n]];
+    if ((y1>y)!==(y2>y)){ if (x < (x2-x1)*(y-y1)/(y2-y1)+x1) inside=!inside; }
+  }
+  return inside;
+}
+function inside(i, poly){ return pip([X[i],Y[i]], poly) || onEdge([X[i],Y[i]], poly); }
+function selfIntersects(poly){
+  const n=poly.length; let c=0;
+  const cr=(a,b,d)=>(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]);
+  for (let i=0;i<n;i++){
+    const a1=[X[poly[i]],Y[poly[i]]], a2=[X[poly[(i+1)%n]],Y[poly[(i+1)%n]]];
+    for (let j=i+2;j<n;j++){
+      if (i===0 && j===n-1) continue;
+      const b1=[X[poly[j]],Y[poly[j]]], b2=[X[poly[(j+1)%n]],Y[poly[(j+1)%n]]];
+      const d1=cr(b1,b2,a1), d2=cr(b1,b2,a2), d3=cr(a1,a2,b1), d4=cr(a1,a2,b2);
+      if (((d1>0)!==(d2>0)) && ((d3>0)!==(d4>0))) c++;
+    }
+  }
+  return c;
+}
+
+// ---------- 计算某档位闭合框 ----------
+function buildFrame(fares, level, prevPoly){
+  const bs = boundaryStations(fares, level);
+  const verts = new Set(bs.map(b=>b.idx));
+  let poly = [];
+  for (let it=0; it<12; it++){
+    poly = angSort([...verts], origin);
+    if (!prevPoly || poly.length < 3) break;
+    const outv = prevPoly.filter(i => i !== origin && !inside(i, poly));
+    if (!outv.length) break;
+    outv.forEach(i => verts.add(i));
+  }
+  return {bs, poly, verts:[...verts]};
+}
+
+// ---------- 尺寸自适应：按当前屏幕缩放反算图元大小 ----------
+let es = 1;                                   // 屏幕像素 / 用户单位
+function u(base, exp, lo, hi){                // 返回用户单位下的尺寸
+  const s = Math.max(base*lo, Math.min(base*hi, base*Math.pow(es, exp)));
+  return s / es;
+}
+const fs = b => u(b, 0.25, 0.75, 1.45);       // 字号
+const rs = b => u(b, 0.30, 0.72, 1.40);       // 半径
+const ws = b => u(b, 0.35, 0.75, 1.50);       // 线宽
+
+// ---------- 绘制 ----------
+const gLines=document.getElementById("gLines"), gPoly=document.getElementById("gPoly"),
+      gSt=document.getElementById("gStations"), gLb=document.getElementById("gLabels"),
+      gMk=document.getElementById("gMarks");
+const lineEls = [];
+function drawLines(){
+  LINES.forEach(l=>{
+    const off = OFF[l.id] || [0,0];
+    l.paths.forEach(seq=>{
+      const pts = seq.map(i=>`${(X[i]+off[0]).toFixed(1)},${(Y[i]+off[1]).toFixed(1)}`).join(" ");
+      const e = el("polyline",{points:pts, fill:"none", stroke:l.color,
+        "stroke-linejoin":"round", "stroke-linecap":"round"}, gLines);
+      lineEls.push({el:e, base:3.4});
+    });
+  });
+}
+const stEls = [], lbEls = [];
+function drawStations(){
+  for (let i=0;i<N;i++){
+    const s = S[i];
+    const tr = s.l.length > 1;
+    const c = el("circle",{cx:X[i], cy:Y[i], fill:"#fff",
+      stroke: tr?"#2b303b":LINE_BY_ID[s.p].color}, gSt);
+    c.dataset.i = i;
+    stEls.push({el:c, r: tr?4.6:3.2, sw: tr?2.2:1.8});
+    const t = el("text",{x:X[i]+6, y:Y[i]+3.5, fill:"#2b303b", "paint-order":"stroke",
+      stroke:"#fff", "stroke-linejoin":"round"}, gLb);
+    t.textContent = s.n;
+    t.dataset.i = i;
+    lbEls.push({el:t, i, tr, mark:false});
+  }
+}
+function scaleLabels(){
+  lbEls.forEach(o=>{
+    o.el.setAttribute("font-size", fs(o.mark ? 13 : (o.tr ? 12 : 11)));
+    o.el.setAttribute("stroke-width", ws(3));
+    o.el.setAttribute("x", X[o.i] + rs(6));
+    o.el.setAttribute("y", Y[o.i] + rs(3.5));
+  });
+}
+let labelMode = 1; // 0 关闭 1 换乘站 2 全部
+function refreshLabels(extra){
+  const show = new Set(extra||[]);
+  lbEls.forEach((o,i)=>{
+    const vis = show.has(i) || labelMode===2 || (labelMode===1 && o.tr);
+    o.el.style.display = vis ? "" : "none";
+    o.mark = show.has(i);
+    o.el.setAttribute("font-weight", o.mark ? 700 : (o.tr?600:400));
+    o.el.setAttribute("fill", o.mark ? "#111" : "#2b303b");
+  });
+  scaleLabels();
+}
+
+function render(){
+  gPoly.textContent = ""; gMk.textContent = "";
+  if (origin < 0) return;
+  const fares = new Int8Array(N);
+  for (let j=0;j<N;j++) fares[j] = fareOf(origin,j);
+  fares[origin] = 0;
+
+  const resEl = document.getElementById("result");
+  resEl.innerHTML = "";
+  const marks = new Set([origin]);
+  let prevPoly = null;
+  const frames = [];
+  LEVELS.forEach(lv=>{
+    const fr = buildFrame(fares, lv, prevPoly);
+    frames.push({lv, fr});
+    prevPoly = fr.poly;
+  });
+  lastFrames = frames;
+
+  // 先画高档，再画低档，低档压在上面
+  for (let k=frames.length-1;k>=0;k--){
+    const {lv, fr} = frames[k];
+    const meta = LV.find(v=>v.lv===lv);
+    if (enabled[lv] && fr.poly.length>=3){
+      const pts = fr.poly.map(i=>`${X[i]},${Y[i]}`).join(" ");
+      el("polygon",{points:pts, fill:meta.color, "fill-opacity":0.13,
+        stroke:meta.color, "stroke-linejoin":"round",
+        "data-sw":2.6, "stroke-width":ws(2.6)}, gPoly);
+    }
+  }
+  frames.forEach(({lv, fr})=>{
+    const meta = LV.find(v=>v.lv===lv);
+    if (!enabled[lv]) return;
+    fr.bs.forEach(b=>{
+      marks.add(b.idx);
+      el("circle",{cx:X[b.idx], cy:Y[b.idx], fill:"none", stroke:meta.color,
+        "data-r":7.5, "data-sw":2.4, r:rs(7.5), "stroke-width":ws(2.4)}, gMk);
+    });
+  });
+  // 起点
+  el("circle",{cx:X[origin], cy:Y[origin], fill:"none", stroke:"#111",
+    "data-r":10, "data-sw":3, r:rs(10), "stroke-width":ws(3)}, gMk);
+  el("circle",{cx:X[origin], cy:Y[origin], fill:"#111",
+    "data-r":3.6, "data-sw":0, r:rs(3.6)}, gMk);
+  refreshLabels(marks);
+
+  // 清单
+  frames.forEach(({lv, fr})=>{
+    const meta = LV.find(v=>v.lv===lv);
+    const byLine = {};
+    fr.bs.forEach(b=>{ (byLine[b.line] = byLine[b.line]||[]).push(b.idx); });
+    const rows = Object.keys(byLine).sort((a,b)=>LINE_ORDER.indexOf(a)-LINE_ORDER.indexOf(b))
+      .map(ln=>{
+        const nm = byLine[ln].map(i=>NAME[i]).join("、");
+        return `<div class="row"><span class="tag" style="background:${LINE_BY_ID[ln].color};color:#fff">${LINE_BY_ID[ln].name}</span>${nm}</div>`;
+      }).join("");
+    const div = document.createElement("div");
+    div.style.marginBottom = "10px";
+    div.innerHTML = `<div style="color:${meta.color};font-weight:700;margin-bottom:2px">${meta.name} 边界 · ${fr.bs.length} 站</div>${rows||'<div class="ln">无</div>'}`;
+    if (!enabled[lv]) div.style.opacity = 0.35;
+    resEl.appendChild(div);
+    const c = document.getElementById("cnt"+lv);
+    if (c) c.textContent = fr.bs.length + " 站";
+  });
+
+  let cross = 0;
+  frames.forEach(({fr})=>{ if (fr.poly.length>=3) cross += selfIntersects(fr.poly); });
+  document.getElementById("hud").textContent =
+    `${NAME[origin]} · 4元 ${frames[0].fr.bs.length} 站 / 5元 ${frames[1].fr.bs.length} 站 / 6元 ${frames[2].fr.bs.length} 站 · 连线交叉校验 ${cross}`;
+}
+
+// ---------- 交互：缩放 / 拖动 / 触摸 ----------
+const svg = document.getElementById("map"), vp = document.getElementById("vp");
+let k=1, tx=0, ty=0;
+const KMIN = 0.45, KMAX = 14;
+function apply(){
+  vp.setAttribute("transform", `translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${k.toFixed(4)})`);
+  updateScale();
+}
+function metrics(){
+  const r = svg.getBoundingClientRect();
+  const s = Math.min(r.width/VBW, r.height/VBH) || 1;
+  return {r, s, ox:(r.width - VBW*s)/2, oy:(r.height - VBH*s)/2};
+}
+function updateScale(){
+  const {s} = metrics();
+  const n = s * k;
+  if (Math.abs(n - es) < 0.004) return;
+  es = n;
+  lineEls.forEach(o=>o.el.setAttribute("stroke-width", ws(o.base)));
+  stEls.forEach(o=>{ o.el.setAttribute("r", rs(o.r)); o.el.setAttribute("stroke-width", ws(o.sw)); });
+  scaleLabels();
+  gPoly.querySelectorAll("[data-sw]").forEach(e=>e.setAttribute("stroke-width", ws(+e.dataset.sw)));
+  gMk.querySelectorAll("[data-r]").forEach(e=>{
+    e.setAttribute("r", rs(+e.dataset.r));
+    if (+e.dataset.sw) e.setAttribute("stroke-width", ws(+e.dataset.sw));
+  });
+}
+function toVB(cx, cy){
+  const p = svg.createSVGPoint(); p.x = cx; p.y = cy;
+  const m = svg.getScreenCTM();
+  if (!m) return [0,0];
+  const q = p.matrixTransform(m.inverse());
+  return [q.x, q.y];
+}
+function zoomAt(cx, cy, nk){
+  nk = Math.max(KMIN, Math.min(KMAX, nk));
+  const [px,py] = toVB(cx, cy);
+  const f = nk / k;
+  tx = px - (px - tx) * f;
+  ty = py - (py - ty) * f;
+  k = nk; apply();
+}
+function fit(){ k=1; tx=0; ty=0; apply(); }
+function fitTo(list, pad){
+  if (!list || !list.length) return fit();
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  list.forEach(i=>{ x0=Math.min(x0,X[i]); x1=Math.max(x1,X[i]); y0=Math.min(y0,Y[i]); y1=Math.max(y1,Y[i]); });
+  const {r,s,ox,oy} = metrics();
+  const p = pad === undefined ? Math.min(48, r.width*0.06) : pad;
+  const availW = Math.max(60, r.width - 2*p), availH = Math.max(60, r.height - 2*p);
+  const w = Math.max(1e-6, (x1-x0)*s), h = Math.max(1e-6, (y1-y0)*s);
+  const nk = Math.max(KMIN, Math.min(KMAX, Math.min(availW/w, availH/h)));
+  const mx=(x0+x1)/2, my=(y0+y1)/2;
+  k = nk;
+  tx = ((r.width/2 - ox)/s) - mx*k;
+  ty = ((r.height/2 - oy)/s) - my*k;
+  apply();
+}
+function focusFrames(){
+  const pts = new Set([origin]);
+  lastFrames.forEach(({lv, fr})=>{ if (enabled[lv]) fr.poly.forEach(i=>pts.add(i)); });
+  if (pts.size < 2) return fit();
+  fitTo([...pts]);
+}
+
+svg.addEventListener("wheel", ev=>{
+  ev.preventDefault();
+  const d = ev.deltaMode === 1 ? ev.deltaY*32 : ev.deltaY;
+  zoomAt(ev.clientX, ev.clientY, k * (d < 0 ? 1.18 : 1/1.18));
+}, {passive:false});
+
+const ptrs = new Map();
+let pan = null, pinch = null, downTarget = null, moved = false;
+svg.addEventListener("pointerdown", ev=>{
+  if (ev.pointerType === "mouse" && ev.button !== 0) return;
+  ptrs.set(ev.pointerId, {x:ev.clientX, y:ev.clientY});
+  if (ptrs.size === 1){
+    pan = {x:ev.clientX, y:ev.clientY, tx, ty};
+    downTarget = ev.target; moved = false;
+    svg.classList.add("drag");
+  } else if (ptrs.size === 2){
+    const [a,b] = [...ptrs.values()];
+    pinch = {d: Math.hypot(a.x-b.x, a.y-b.y) || 1};
+    pan = null; moved = true;
+    svg.classList.remove("drag");
+  }
+});
+window.addEventListener("pointermove", ev=>{
+  if (!ptrs.has(ev.pointerId)) return;
+  ptrs.set(ev.pointerId, {x:ev.clientX, y:ev.clientY});
+  if (ptrs.size >= 2 && pinch){
+    const [a,b] = [...ptrs.values()];
+    const d = Math.hypot(a.x-b.x, a.y-b.y) || 1;
+    zoomAt((a.x+b.x)/2, (a.y+b.y)/2, k * d / pinch.d);
+    pinch.d = d;
+  } else if (ptrs.size === 1 && pan){
+    const dx = ev.clientX - pan.x, dy = ev.clientY - pan.y;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+    if (moved){
+      const {s} = metrics();
+      tx = pan.tx + dx / s;
+      ty = pan.ty + dy / s;
+      apply();
+    }
+  }
+});
+function endPtr(ev){
+  if (!ptrs.has(ev.pointerId)) return;
+  ptrs.delete(ev.pointerId);
+  if (ptrs.size < 2) pinch = null;
+  if (ptrs.size === 0){
+    svg.classList.remove("drag");
+    if (!moved && downTarget && downTarget.dataset && downTarget.dataset.i !== undefined){
+      setOrigin(+downTarget.dataset.i, true);
+      showTipAt(ev, +downTarget.dataset.i);
+    }
+    pan = null; downTarget = null;
+  }
+}
+window.addEventListener("pointerup", endPtr);
+window.addEventListener("pointercancel", endPtr);
+
+// ---------- 提示 ----------
+const tip = document.getElementById("tip");
+function showTipAt(ev, i){
+  const f = origin>=0 ? fareOf(origin,i) : null;
+  const est = origin>=0 && origin!==i && (EST.has(origin+"_"+i) || EST.has(i+"_"+origin));
+  tip.innerHTML = `<div class="n">${NAME[i]}</div>
+    <div class="m">${S[i].l.map(id=>LINE_BY_ID[id].name).join(" / ")}</div>
+    ${origin>=0&&origin!==i?`<div class="m">到 ${NAME[origin]}：<b style="color:#fff">${f} 元</b>${est?"（邻近站推算）":""}</div>`:""}`;
+  const st = document.getElementById("stage").getBoundingClientRect();
+  tip.style.opacity = 1;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let left = ev.clientX - st.left + 14, top = ev.clientY - st.top + 14;
+  if (left + tw > st.width - 6) left = ev.clientX - st.left - tw - 12;
+  if (top + th > st.height - 6) top = ev.clientY - st.top - th - 12;
+  left = Math.max(6, Math.min(st.width - tw - 6, left));
+  top  = Math.max(6, Math.min(st.height - th - 6, top));
+  tip.style.left = left + "px";
+  tip.style.top  = top + "px";
+}
+function hideTip(){ tip.style.opacity = 0; }
+gSt.addEventListener("mouseover", ev=>{ if (ev.target.dataset.i!==undefined) showTipAt(ev, +ev.target.dataset.i); });
+gSt.addEventListener("mouseout", hideTip);
+gLb.addEventListener("click", ev=>{ if (ev.target.dataset.i!==undefined) setOrigin(+ev.target.dataset.i, true); });
+
+// ---------- 侧栏 ----------
+const LINE_ORDER = DATA.lines.map(l=>l.id);
+const lineSel = document.getElementById("lineSel"), stSel = document.getElementById("stSel");
+LINE_ORDER.forEach(id=>{
+  const o = document.createElement("option"); o.value = id; o.textContent = LINE_BY_ID[id].name;
+  lineSel.appendChild(o);
+});
+function fillStations(lineId, keep){
+  const seq = DATA.lineStations[lineId];
+  stSel.innerHTML = "";
+  seq.forEach(i=>{
+    const o = document.createElement("option"); o.value = i; o.textContent = NAME[i];
+    stSel.appendChild(o);
+  });
+  if (keep!==undefined && seq.includes(keep)) stSel.value = keep;
+}
+function setOrigin(i, fromMap){
+  origin = i;
+  if (!fromMap) history.replaceState(null, "", "#" + encodeURIComponent(NAME[i]));
+  if (fromMap){
+    const ln = S[i].p;
+    lineSel.value = ln; fillStations(ln, i);
+  }
+  render();
+}
+lineSel.addEventListener("change", ()=>{
+  fillStations(lineSel.value);
+  setOrigin(+stSel.value);
+});
+stSel.addEventListener("change", ()=> setOrigin(+stSel.value));
+
+const sugg = document.getElementById("sugg");
+NAME.forEach(n=>{ const o=document.createElement("option"); o.value=n; sugg.appendChild(o); });
+document.getElementById("search").addEventListener("change", ev=>{
+  const v = ev.target.value.trim();
+  if (IDX[v]!==undefined){ setOrigin(IDX[v], true); ev.target.value=""; }
+});
+
+const lvBox = document.getElementById("levels");
+LV.forEach(m=>{
+  const row = document.createElement("label");
+  row.className = "lv";
+  row.innerHTML = `<input type="checkbox" checked data-lv="${m.lv}">
+    <i class="chip" style="border-color:${m.color};background:${m.color}33"></i>
+    <b style="color:${m.color}">${m.name}</b><span class="cnt" id="cnt${m.lv}"></span>`;
+  lvBox.appendChild(row);
+});
+lvBox.addEventListener("change", ev=>{
+  const lv = +ev.target.dataset.lv;
+  if (!lv) return;
+  enabled[lv] = ev.target.checked;
+  render();
+});
+
+const legend = document.getElementById("legend");
+legend.innerHTML = `<div class="lg-h" id="lgH">图例 ▾</div><div class="lg-b">`
+  + LV.map(m=>`<div class="row"><i style="border-color:${m.color};background:${m.color}33"></i>${m.name} 最远站点边界</div>`).join("")
+  + `<div class="row"><svg width="22" height="12"><circle cx="11" cy="6" r="4.5" fill="none" stroke="#111" stroke-width="2"/></svg>起始站</div>`
+  + `<div class="row"><svg width="22" height="12"><circle cx="11" cy="6" r="4" fill="none" stroke="#666" stroke-width="2"/></svg>边界站</div>`
+  + `</div>`;
+const lgH = document.getElementById("lgH");
+legend.addEventListener("click", ()=>{
+  if (getComputedStyle(lgH).display === "none") return;
+  legend.classList.toggle("closed");
+  lgH.textContent = legend.classList.contains("closed") ? "图例 ▸" : "图例 ▾";
+});
+
+const btnLabel = document.getElementById("btnLabel");
+btnLabel.addEventListener("click", ()=>{
+  labelMode = (labelMode+1)%3;
+  btnLabel.textContent = ["关闭站名","换乘站名","全部站名"][labelMode];
+  btnLabel.classList.toggle("on", labelMode!==0);
+  render();
+});
+document.getElementById("btnFocus").addEventListener("click", focusFrames);
+document.getElementById("btnFit").addEventListener("click", fit);
+const offBox = document.getElementById("official"), offImg = document.getElementById("offImg");
+document.getElementById("btnOfficial").addEventListener("click", ev=>{
+  const show = offBox.style.display !== "block";
+  offBox.style.display = show ? "block" : "none";
+  ev.target.classList.toggle("on", show);
+});
+offImg.addEventListener("click", ()=>offImg.classList.toggle("nat"));
+
+const btnPanel = document.getElementById("btnPanel");
+btnPanel.addEventListener("click", ()=>{
+  const hid = document.body.classList.toggle("panel-hidden");
+  btnPanel.textContent = hid ? "展开面板" : "收起面板";
+  requestAnimationFrame(()=>{ updateScale(); });
+});
+
+// ---------- 窗口尺寸变化 ----------
+let lastW = 0, lastH = 0;
+function onResize(){
+  const {r} = metrics();
+  const w = Math.round(r.width), h = Math.round(r.height);
+  if (w === lastW && h === lastH) return;
+  const first = lastW === 0;
+  lastW = w; lastH = h;
+  if (first){ updateScale(); return; }
+  updateScale();          // 图元尺寸随新窗口重算；视图位置保持不变
+}
+window.addEventListener("resize", onResize);
+if (window.ResizeObserver) new ResizeObserver(onResize).observe(document.getElementById("stage"));
+
+// ---------- 启动 ----------
+drawLines(); drawStations();
+const h = decodeURIComponent(location.hash.replace(/^#/, "")).trim();
+const startName = IDX[h] !== undefined ? h : "杨高中路";
+const start = IDX[startName];
+lineSel.value = S[start].p;
+fillStations(S[start].p, start);
+setOrigin(start);
+updateScale();
+onResize();
+// 窄屏默认聚焦到边界框，宽屏默认看全网
+if (window.matchMedia("(max-width:860px)").matches){
+  legend.classList.add("closed"); lgH.textContent = "图例 ▸";
+  focusFrames();
+}
+apply();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# 临时调试产物
+*.log
+work/*.png
+work/dom*.html
+work/_*.html
+work/_*.xlsx
+work/probe_out.html
+work/mrp2.html
+work/pt.json
+work/one.json
+work/plantrip.js
+# 与根目录成品重复
+work/上海地铁全网票价表.xlsx
+# 未采用的下载素材（变形示意图，站点坐标不可反推）
+map/linemap.svg
+map/official_thumb.png
+map/wv_file.html
+map/zlxz.html
+map/ovp*.json
+map/osm*.json
+map/overpass.json
+# 本地 Agent 状态
+.workbuddy/
